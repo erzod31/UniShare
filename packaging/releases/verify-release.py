@@ -44,7 +44,7 @@ for browser in ("Edge", "Chrome"):
     assert distribution["store"] == browser.lower() and distribution["productId"] == "unishare"
     manifest = json.loads(read(store, "manifest.json"))
     assert manifest["version"] == version and "key" not in manifest and "update_url" not in manifest
-    assert sorted(manifest["permissions"]) == ["activeTab", "scripting", "storage"]
+    assert sorted(manifest["permissions"]) == ["activeTab", "contextMenus", "scripting", "storage"]
     with zipfile.ZipFile(root / "artifacts" / store) as archive:
         assert all(name.startswith(("icons/", "_locales/")) or name in {
             "manifest.json", "distribution.json", "background.js", "i18n.js", "updates.js", "popup.html", "popup.js",
