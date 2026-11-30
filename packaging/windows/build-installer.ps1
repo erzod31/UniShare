@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = "0.6.27",
     [switch]$SmokeOnly
 )
@@ -67,17 +67,29 @@ $dotnetCandidates += $env:DOTNET_HOST_PATH
 $dotnetCandidates += Join-Path $env:LOCALAPPDATA "Microsoft\dotnet\dotnet.exe"
 $dotnetCandidates = $dotnetCandidates | Where-Object { $_ } | Select-Object -Unique
 $dotnet = $null
+$requiredVer = [version]$requiredSdk
+$requiredBand = [math]::Floor($requiredVer.Build / 100)
 foreach ($candidate in $dotnetCandidates) {
     if (-not (Test-Path -LiteralPath $candidate)) {
         continue
     }
 
-    $versionOutput = @(& $candidate --version 2>$null)
-    $versionExitCode = $LASTEXITCODE
-    $resolvedVersion = $versionOutput | Select-Object -First 1
-    if ($versionExitCode -eq 0 -and $resolvedVersion -and $resolvedVersion.Trim() -eq $requiredSdk) {
-        $dotnet = $candidate
-        break
+    Push-Location $repositoryRoot
+    try {
+        $versionOutput = @(& $candidate --version 2>$null)
+        $versionExitCode = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    $resolvedVersion = ($versionOutput | Select-Object -First 1)
+    if ($versionExitCode -eq 0 -and $resolvedVersion -and $resolvedVersion.Trim() -match '^\d+\.\d+\.\d+$') {
+        $resolvedVer = [version]$resolvedVersion.Trim()
+        $resolvedBand = [math]::Floor($resolvedVer.Build / 100)
+        if ($resolvedVer.Major -eq $requiredVer.Major -and $resolvedVer.Minor -eq $requiredVer.Minor -and $resolvedBand -eq $requiredBand -and $resolvedVer -ge $requiredVer) {
+            $dotnet = $candidate
+            $requiredSdk = $resolvedVersion.Trim()
+            break
+        }
     }
 }
 if (-not $dotnet) {
