@@ -1,4 +1,4 @@
-# Extensión Chromium de UniShare 0.6.24
+# Extensión Chromium de UniShare 0.6.27
 
 Las opciones incluyen **Actualizar extensión**. En una distribución de tienda, consulta y aplica el
 paquete mediante el servicio nativo del navegador. El ZIP de desarrollo no tiene ese canal y lo

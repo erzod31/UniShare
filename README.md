@@ -10,15 +10,14 @@ items without depending on an account or a central server.
 [Installation](docs/INSTALLATION.md) · [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md) ·
 [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-### Windows and Android candidate 0.6.24
+### Windows and Android release 0.6.27
 
-Local candidate 0.6.24 is not published yet. The real GitHub **Releases** channel still contains
-0.6.16. Candidate packages are identified by these names:
+Release 0.6.27 is available on GitHub **Releases** with these verified packages:
 
-- Windows x64: `UniShare-Windows-Setup-0.6.24.exe`.
-- Portable Windows: `UniShare-Windows-0.6.24.zip`.
-- Android 8 or later: `UniShare-Android-0.6.24.apk`.
-- Chrome/Edge extension for development: `UniShare-Chromium-0.6.24.zip`.
+- Windows x64: `UniShare-Windows-Setup-0.6.27.exe`.
+- Portable Windows: `UniShare-Windows-0.6.27.zip`.
+- Android 8 or later: `UniShare-Android-0.6.27.apk`.
+- Chrome/Edge extension for development: `UniShare-Chromium-0.6.27.zip`.
 
 All packages are rebuilt and validated together before a release. The APK is still signed for
 development and must not be published as a Play Store release. The Windows installer is
@@ -26,7 +25,7 @@ self-contained and does not require a separate .NET installation. The portable Z
 same application. Always verify the published SHA-256 checksum and read the
 [installation guide](docs/INSTALLATION.md).
 
-> **Signing status:** the 0.6.24 installer is not yet Authenticode-signed, and the APK uses a
+> **Signing status:** the 0.6.27 installer is not yet Authenticode-signed, and the APK uses a
 > development key. These limitations are disclosed and these packages must not be confused with
 > signed store packages.
 
@@ -221,15 +220,14 @@ elementos híbridos sin depender de una cuenta ni de un servidor central.
 [Instalación](docs/INSTALLATION.md) · [Privacidad](docs/PRIVACY.md) · [Seguridad](SECURITY.md) ·
 [Contribuir](CONTRIBUTING.md) · [Licencia MIT](LICENSE)
 
-### Candidato Windows y Android 0.6.24
+### Entrega Windows y Android 0.6.27
 
-El candidato local 0.6.24 todavía no está publicado. El canal real **Releases** de GitHub continúa
-en 0.6.16. Los candidatos se identifican por estos nombres:
+La versión 0.6.27 está publicada en el canal **Releases** de GitHub con estos paquetes verificados:
 
-- Windows x64: `UniShare-Windows-Setup-0.6.24.exe`.
-- Windows portátil: `UniShare-Windows-0.6.24.zip`.
-- Android 8 o posterior: `UniShare-Android-0.6.24.apk`.
-- Extensión Chrome/Edge para desarrollo: `UniShare-Chromium-0.6.24.zip`.
+- Windows x64: `UniShare-Windows-Setup-0.6.27.exe`.
+- Windows portátil: `UniShare-Windows-0.6.27.zip`.
+- Android 8 o posterior: `UniShare-Android-0.6.27.apk`.
+- Extensión Chrome/Edge para desarrollo: `UniShare-Chromium-0.6.27.zip`.
 
 Los paquetes se regeneran y validan conjuntamente antes de una entrega. La APK continúa firmada
 para depuración y no debe publicarse como versión de Play Store.
@@ -237,7 +235,7 @@ El instalador Windows es autocontenido y no requiere instalar .NET por separado.
 genera con el mismo contenido. Comprueba siempre el SHA-256 publicado y consulta la
 [guía de instalación](docs/INSTALLATION.md).
 
-> **Estado de firma:** el instalador 0.6.24 todavía no tiene Authenticode y el APK usa una clave de
+> **Estado de firma:** el instalador 0.6.27 todavía no tiene Authenticode y el APK usa una clave de
 > desarrollo. Estas limitaciones son visibles y no deben confundirse con paquetes de tienda firmados.
 
 ### Qué ofrece

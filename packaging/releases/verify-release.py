@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 root = Path(__file__).resolve().parents[2]
-version = sys.argv[1] if len(sys.argv) > 1 else "0.6.25"
+version = sys.argv[1] if len(sys.argv) > 1 else "0.6.27"
 plan = json.loads((root / "artifacts" / f"release-{version}.json").read_text(encoding="utf-8-sig"))
 assert plan["version"] == version and plan["productId"] == "unishare"
 assert plan["prepared"] and not plan["performed"] and plan["nativeInstallersExecuted"] == 0

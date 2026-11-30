@@ -1,12 +1,11 @@
-# Instalación de UniShare 0.6.24 (candidato sin publicar)
+# Instalación de UniShare 0.6.27
 
-El candidato 0.6.24 es una entrega local; el canal GitHub todavía publica 0.6.16. Tras publicar una
-versión, sus paquetes estarán en **Releases**. El archivo **Source code** sirve para desarrollar,
+La versión 0.6.27 está publicada en el canal **Releases** de GitHub. El archivo **Source code** sirve para desarrollar,
 pero no contiene una aplicación instalada. Verifica el SHA-256 publicado antes de ejecutar un binario.
 
 ## Windows
 
-1. Ejecuta `UniShare-Windows-Setup-0.6.24.exe`. Elige español o inglés en el asistente. Es un instalador x64 autocontenido por usuario: no pide
+1. Ejecuta `UniShare-Windows-Setup-0.6.27.exe`. Elige español o inglés en el asistente. Es un instalador x64 autocontenido por usuario: no pide
    permisos de administrador ni requiere instalar .NET por separado.
 2. Si Windows muestra SmartScreen, comprueba primero el SHA-256 publicado. El binario aún no tiene un
    certificado comercial; usa **Más información > Ejecutar de todas formas** sólo si el hash coincide.
@@ -22,7 +21,7 @@ pero no contiene una aplicación instalada. Verifica el SHA-256 publicado antes 
 
 El instalador incluye desinstalación desde **Aplicaciones instaladas** y conserva deliberadamente la
 biblioteca personal al desinstalar. Como alternativa portátil, extrae por completo
-`UniShare-Windows-0.6.24.zip` y ejecuta `UniShare.Desktop.exe`.
+`UniShare-Windows-0.6.27.zip` y ejecuta `UniShare.Desktop.exe`.
 
 Desde 0.6.24, **Opciones y herramientas > Actualizar UniShare…** permite buscar, descargar, verificar
 y confirmar una actualización de la app. Android ofrece el mismo flujo en **Ajustes**. 0.6.23 y
@@ -36,13 +35,13 @@ los idiomas necesarios; el texto permanece en el dispositivo. Después se puede 
 
 ## Android
 
-1. Descarga `UniShare-Android-0.6.24.apk` directamente en el teléfono.
+1. Descarga `UniShare-Android-0.6.27.apk` directamente en el teléfono.
 2. Permite temporalmente la instalación de aplicaciones desconocidas para el navegador o gestor de
    archivos usado, abre el APK y elige **Actualizar**. No desinstales la versión anterior: actualizarla
    conserva los datos locales.
 3. La APK está firmada con clave de depuración y no es una publicación de Play Store.
 
-Por ADB: `adb install -r UniShare-Android-0.6.24.apk`.
+Por ADB: `adb install -r UniShare-Android-0.6.27.apk`.
 
 La pestaña **Ajustes** permite alternar entre tema de sistema, claro y oscuro y escoger **Español** o
 **English**. Ambas elecciones se conservan.
@@ -56,16 +55,16 @@ acción **Actualizar títulos y resúmenes** permite repetirlo.
 ## Extensión Chrome o Edge
 
 Hasta que Microsoft apruebe la ficha de Edge Add-ons, la instalación de prueba sigue usando el paquete
-`UniShare-Chromium-0.6.24.zip`:
+`UniShare-Chromium-0.6.27.zip`:
 
-1. Extrae `UniShare-Chromium-0.6.24.zip`.
+1. Extrae `UniShare-Chromium-0.6.27.zip`.
 2. Abre la página de extensiones, activa **Modo desarrollador** y elige **Cargar descomprimida**.
 3. Selecciona la carpeta extraída.
 4. Mantén UniShare abierto, abre las opciones de la extensión y copia el puerto y la clave desde
    **Opciones y herramientas > Conectar teléfono** en Windows. Ambos aparecen en el panel
    **Datos de conexión para Edge**, con botones independientes para copiarlos.
 
-El paquete `UniShare-Edge-Store-0.6.24.zip` está preparado para Partner Center. En las opciones de la
+El paquete `UniShare-Edge-Store-0.6.27.zip` está preparado para Partner Center. En las opciones de la
 extensión se puede elegir español o inglés. Después de que el
 propietario lo publique y Microsoft lo apruebe, Edge permitirá instalarlo con un clic y lo actualizará
 automáticamente, sin modo desarrollador ni carpeta local.

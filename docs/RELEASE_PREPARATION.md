@@ -11,9 +11,9 @@ limitations are documented in [SIGNING](SIGNING.md).
 
 ```powershell
 .\packaging\public\test-publication.ps1
-.\packaging\public\prepare-publication.ps1 -Version 0.6.25
-.\packaging\releases\build-release.ps1 -Version 0.6.25
-python .\packaging\releases\verify-release.py 0.6.25
+.\packaging\public\prepare-publication.ps1 -Version 0.6.27
+.\packaging\releases\build-release.ps1 -Version 0.6.27
+python .\packaging\releases\verify-release.py 0.6.27
 ```
 
 The release builder always uses `-SmokeOnly`: it compiles the real Windows installer and starts
@@ -22,7 +22,7 @@ It never runs Setup, an updater, uninstall, registry or shortcut mutation. Andro
 Lint and assembly only; it never calls adb or touches a physical device. Existing same-version
 outputs are preserved or rejected, never silently replaced by an older package.
 
-Outputs: ten artifacts, their SHA-256 manifest, release notes and `artifacts/release-0.6.25.json`.
+Outputs: ten artifacts, their SHA-256 manifest, release notes and `artifacts/release-0.6.27.json`.
 The plan records both the private build revision and the separate sanitized public revision; only
 the latter may be pushed. Review artifact identity/certificate checks and independent native QA
 before activating a stable release. ZIP integrity and a fake installer handoff do not prove a
@@ -68,7 +68,7 @@ as a substitute while the user's restriction is active.
 ## Español
 
 La preparación genera instaladores y expedientes, pero no publica ni instala nada. Ejecuta los
-cuatro comandos anteriores desde un árbol limpio. Revisa `artifacts/release-0.6.25.json`, las firmas,
+cuatro comandos anteriores desde un árbol limpio. Revisa `artifacts/release-0.6.27.json`, las firmas,
 los hashes y el informe vigente antes de autorizar el envío. Conserva las identidades y claves
 históricas. Sólo se publica la rama `public`, nunca `master` ni su historial privado.
 

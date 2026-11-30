@@ -4,12 +4,12 @@ Los ZIP son paquetes de envío, no extensiones ya instaladas o aprobadas por una
 descomprimida no obtiene actualizaciones binarias al recargar. No se ha configurado ninguna identidad
 de tienda real en el repositorio: la cuenta del propietario debe crear el producto y recibir su ID.
 
-## Preparación local 0.6.25
+## Preparación local 0.6.27
 
 ```powershell
-.\packaging\chromium\build-store-package.ps1 -Version 0.6.25 -Channel development
-.\packaging\chromium\build-store-package.ps1 -Version 0.6.25 -Channel edge
-.\packaging\chromium\build-store-package.ps1 -Version 0.6.25 -Channel chrome
+.\packaging\chromium\build-store-package.ps1 -Version 0.6.27 -Channel development
+.\packaging\chromium\build-store-package.ps1 -Version 0.6.27 -Channel edge
+.\packaging\chromium\build-store-package.ps1 -Version 0.6.27 -Channel chrome
 ```
 
 Cada ZIP de tienda lleva `manifest.json` en la raíz, MV3, permisos mínimos, idiomas ES/EN y un
@@ -17,8 +17,8 @@ Cada ZIP de tienda lleva `manifest.json` en la raíz, MV3, permisos mínimos, id
 La tienda incorpora el canal real al instalar. Cuando se conozca el ID, repetir el empaquetado con
 `-ExtensionId` y el valor realmente asignado. No crear otro producto para una actualización.
 
-Los dos expedientes `UniShare-Edge-Submission-0.6.25.zip` y
-`UniShare-Chrome-Submission-0.6.25.zip` contienen su payload exacto, ficha ES/EN, privacidad ES/EN,
+Los dos expedientes `UniShare-Edge-Submission-0.6.27.zip` y
+`UniShare-Chrome-Submission-0.6.27.zip` contienen su payload exacto, ficha ES/EN, privacidad ES/EN,
 icono de 128px, logo de 300px, capturas reales de Ajustes 1280×800 y mosaico 440×280. Las capturas
 se hicieron con un perfil QA descomprimido y muestran ese estado con honestidad, sin datos personales.
 No son evidencia de instalación ni actualización real de tienda.

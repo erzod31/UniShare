@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 param(
     [string]$Version = '0.6.27',
     [string]$EdgeExtensionId = '',
@@ -33,6 +33,10 @@ try {
     if (-not $?) { throw 'Windows packaging failed; inspect windows-package.log.' }
     Push-Location (Join-Path $root 'platforms/android')
     try {
+        if (-not $env:JAVA_HOME -or -not (Test-Path -LiteralPath $env:JAVA_HOME)) {
+            $machineJava = [Environment]::GetEnvironmentVariable('JAVA_HOME', 'Machine')
+            if ($machineJava -and (Test-Path -LiteralPath $machineJava)) { $env:JAVA_HOME = $machineJava.TrimEnd('\') }
+        }
         $prevErr = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; try { & .\gradlew.bat --no-daemon test lintRelease assembleRelease assembleDebugAndroidTest *> (Join-Path $logs 'android-build.log') } finally { $ErrorActionPreference = $prevErr }
         if ($LASTEXITCODE -ne 0) { throw 'Android validation failed; inspect android-build.log.' }
     } finally { Pop-Location }

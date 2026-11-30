@@ -16,6 +16,10 @@ if ($LASTEXITCODE -ne 0 -or $state -notcontains 'device') { throw 'The explicitl
 Push-Location $PSScriptRoot
 try {
     if (-not $SkipBuild) {
+        if (-not $env:JAVA_HOME -or -not (Test-Path -LiteralPath $env:JAVA_HOME)) {
+            $machineJava = [Environment]::GetEnvironmentVariable('JAVA_HOME', 'Machine')
+            if ($machineJava -and (Test-Path -LiteralPath $machineJava)) { $env:JAVA_HOME = $machineJava.TrimEnd('\') }
+        }
         & .\gradlew.bat --no-daemon assembleDebug assembleDebugAndroidTest
         if ($LASTEXITCODE -ne 0) { throw 'QA compilation failed.' }
     }

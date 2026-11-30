@@ -18,10 +18,11 @@ const output = path.join(root, 'output/playwright/DG-0034');
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
     const id = new URL(worker.url()).host;
     assert.match(id, /^[a-p]{32}$/);
+    const expectedVersion = require(path.join(source, 'manifest.json')).version;
     const identity = await worker.evaluate(() => chrome.management.getSelf());
     assert.equal(identity.installType, 'development');
-    assert.equal(identity.version, '0.6.25');
-    checks.push('Real unpacked browser identity is development, version 0.6.25');
+    assert.equal(identity.version, expectedVersion);
+    checks.push(`Real unpacked browser identity is development, version ${expectedVersion}`);
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     for (const language of ['es', 'en']) {

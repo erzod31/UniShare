@@ -3,6 +3,17 @@
 Los cambios relevantes de UniShare se documentan aquí. El proyecto sigue versionado semántico mientras
 permanece en la serie `0.x`.
 
+## 0.6.27 — 2026-11-08
+
+- Nuevo icono 3D Fluent Design unificado en Windows (`.exe`, instalador Inno Setup, accesos directos,
+  barra de tareas, bandeja del sistema y diálogos), Android (icono adaptativo) y extensión Chromium.
+- Botón interactivo de acceso directo al enlace original en el icono izquierdo de las tarjetas de la
+  biblioteca en Windows y Android.
+- Rediseño visual de Ajustes y menús de opciones con tarjetas agrupadas, badges de icono y divisores en
+  Windows, Android (`HomeSection.SETTINGS` y menú `⚙ ▾`) y la extensión de navegador.
+- Corrección de rutas URI de iconos XAML (`pack://application:,,,/UniShare.Desktop;component/Assets/UniShare.ico`)
+  para garantizar la carga de recursos tanto en la aplicación principal como desde el ejecutable de pruebas.
+
 ## 0.6.24 — 2026-10-28 (candidato sin publicar)
 
 - Windows y Android permiten buscar y descargar una nueva versión de UniShare desde sus interfaces.
