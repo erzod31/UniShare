@@ -3,6 +3,21 @@
 Los cambios relevantes de UniShare se documentan aquí. El proyecto sigue versionado semántico mientras
 permanece en la serie `0.x`.
 
+## 0.6.28 — 2026-12-08
+
+- Detección de enlaces duplicados al guardar en Windows, Android y extensión Chromium (avisa si la URL
+  canónica ya existe en la biblioteca y permite abrir el elemento existente o guardar una copia).
+- Navegación y filtrado por **Etiquetas (Tags)** y **selector de ordenación** (*Más recientes*, *Más antiguos*,
+  *Título A–Z*, *Título Z–A*) en Windows y Android.
+- Acciones rápidas en 1 clic: botón **Favorito (`★`/`☆`)** y **Copiar enlace** en Windows y Android.
+- Ventana dedicada de **Ajustes y almacenamiento** en Windows con tarjetas agrupadas, desglose de espacio
+  en disco (base de datos, blobs CAS y caché/modelos Bergamot) y limpieza de caché de traducción.
+- Extensión Chromium mejorada con autocompletado de carpetas y etiquetas (`GET /api/v1/taxonomy`),
+  campo de etiquetas al capturar y aviso automático de pestaña ya guardada (`GET /api/v1/lookup`).
+- Seguridad Android: cifrado en reposo de la clave privada de emparejamiento mediante **Android Keystore**
+  (`AES-256-GCM`) con migración transparente automática.
+- Limpieza de la raíz del repositorio archivando `REPORTE_UNIVERSAL_LIBRARY.md` en `docs/archive/`.
+
 ## 0.6.27 — 2026-11-08
 
 - Nuevo icono 3D Fluent Design unificado en Windows (`.exe`, instalador Inno Setup, accesos directos,

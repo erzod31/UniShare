@@ -1,5 +1,7 @@
 package org.unishare.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.net.Uri
@@ -157,6 +159,7 @@ private data class LibraryRefreshSnapshot(
     val items: List<SavedItem>,
     val conflicts: List<AndroidSyncConflict>,
     val collections: List<Pair<String, Int>>,
+    val tags: List<Pair<String, Int>>,
     val hasMore: Boolean,
 )
 
@@ -203,7 +206,11 @@ class MainActivity : ComponentActivity() {
     private var offlineOnly by mutableStateOf(false)
     private var showArchived by mutableStateOf(false)
     private var selectedCollection by mutableStateOf<String?>(null)
+    private var selectedTag by mutableStateOf<String?>(null)
+    private var sortOrder by mutableStateOf(LibrarySortOrder.UPDATED_DESC)
     private var collectionCounts by mutableStateOf<List<Pair<String, Int>>>(emptyList())
+    private var tagCounts by mutableStateOf<List<Pair<String, Int>>>(emptyList())
+    private var pendingDuplicateItem by mutableStateOf<SavedItem?>(null)
     private var loadedItemLimit by mutableIntStateOf(200)
     private var hasMoreItems by mutableStateOf(false)
     private var refreshGeneration = 0
@@ -413,11 +420,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun save() {
+    private fun save(allowDuplicate: Boolean = false) {
         if (isSaving) return
         isSaving = true
         activityScope.launch {
             try {
+                if (!allowDuplicate) {
+                    val existing = withContext(Dispatchers.IO) { store.findActiveByUrl(url) }
+                    if (existing != null) {
+                        pendingDuplicateItem = existing
+                        return@launch
+                    }
+                }
                 val item = withContext(Dispatchers.IO) { store.saveLink("", url, quickCollection) }
                 DirectSyncPreferences.markLocalChangePending(this@MainActivity)
                 url = ""
@@ -818,6 +832,8 @@ class MainActivity : ComponentActivity() {
         val requestedFavoritesOnly = favoritesOnly
         val requestedArchived = showArchived
         val requestedCollection = selectedCollection
+        val requestedTag = selectedTag
+        val requestedSortOrder = sortOrder
         val requestedOfflineOnly = offlineOnly
         val requestedLimit = loadedItemLimit
         activityScope.launch {
@@ -829,12 +845,15 @@ class MainActivity : ComponentActivity() {
                     requestedCollection,
                     requestedOfflineOnly,
                     requestedLimit + 1,
+                    tag = requestedTag,
+                    sortOrder = requestedSortOrder,
                 )
                 val visibleItems = listedItems.take(requestedLimit)
                 LibraryRefreshSnapshot(
                     visibleItems,
                     store.listSyncConflicts(),
                     store.listCollections(),
+                    store.listTags(),
                     listedItems.size > requestedLimit,
                 )
             }
@@ -845,8 +864,29 @@ class MainActivity : ComponentActivity() {
             selectedItemIds = retainedSelection
             conflicts = snapshot.conflicts
             collectionCounts = snapshot.collections
+            tagCounts = snapshot.tags
             hasMoreItems = snapshot.hasMore
         }
+    }
+
+    private fun toggleFavorite(item: SavedItem) {
+        if (item.deletedAt != null) return
+        val nextFavorite = !item.favorite
+        activityScope.launch {
+            val changed = withContext(Dispatchers.IO) { store.setFavorite(item.id, nextFavorite) }
+            if (changed) {
+                DirectSyncPreferences.markLocalChangePending(this@MainActivity)
+                status = if (nextFavorite) "Elemento añadido a favoritos." else "Elemento quitado de favoritos."
+                refresh()
+                syncAfterChange()
+            }
+        }
+    }
+
+    private fun copyUrlToClipboard(rawUrl: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("UniShare URL", rawUrl))
+        status = "Enlace copiado al portapapeles."
     }
 
     private fun syncAfterChange() {
@@ -1146,6 +1186,20 @@ class MainActivity : ComponentActivity() {
                                 contentDescription = if (UiStrings.current == UiLanguageChoice.ENGLISH)
                                     "Select ${item.title}" else "Seleccionar ${item.title}"
                             },
+                        )
+                    } else if (item.deletedAt == null) {
+                        Text(
+                            if (item.favorite) "★" else "☆",
+                            color = if (item.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = UiStrings.translate(
+                                        if (item.favorite) "Quitar de favoritos" else "Añadir a favoritos",
+                                    ),
+                                ) { toggleFavorite(item) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
                         )
                     }
                     if (item.assetSha256 != null) {
@@ -1492,13 +1546,20 @@ class MainActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             FilterChip(
-                                selected = !favoritesOnly && !offlineOnly && selectedCollection == null,
-                                onClick = { favoritesOnly = false; offlineOnly = false; selectedCollection = null; loadedItemLimit = 200; refresh() },
+                                selected = !favoritesOnly && !offlineOnly && selectedCollection == null && selectedTag == null,
+                                onClick = {
+                                    favoritesOnly = false
+                                    offlineOnly = false
+                                    selectedCollection = null
+                                    selectedTag = null
+                                    loadedItemLimit = 200
+                                    refresh()
+                                },
                                 label = { Text("Todos") },
                             )
                             FilterChip(
                                 selected = favoritesOnly,
-                                onClick = { favoritesOnly = !favoritesOnly; offlineOnly = false; selectedCollection = null; loadedItemLimit = 200; refresh() },
+                                onClick = { favoritesOnly = !favoritesOnly; offlineOnly = false; selectedCollection = null; selectedTag = null; loadedItemLimit = 200; refresh() },
                                 label = { Text("Favoritos") },
                             )
                             FilterChip(
@@ -1507,11 +1568,51 @@ class MainActivity : ComponentActivity() {
                                     offlineOnly = !offlineOnly
                                     favoritesOnly = false
                                     selectedCollection = null
+                                    selectedTag = null
                                     loadedItemLimit = 200
                                     refresh()
                                 },
                                 label = { Text("Offline") },
                             )
+                            val sortLabel = when (sortOrder) {
+                                LibrarySortOrder.UPDATED_DESC -> "↕ Recientes"
+                                LibrarySortOrder.CREATED_ASC -> "↕ Antiguos"
+                                LibrarySortOrder.TITLE_ASC -> "↕ A–Z"
+                                LibrarySortOrder.TITLE_DESC -> "↕ Z–A"
+                            }
+                            FilterChip(
+                                selected = sortOrder != LibrarySortOrder.UPDATED_DESC,
+                                onClick = {
+                                    sortOrder = when (sortOrder) {
+                                        LibrarySortOrder.UPDATED_DESC -> LibrarySortOrder.CREATED_ASC
+                                        LibrarySortOrder.CREATED_ASC -> LibrarySortOrder.TITLE_ASC
+                                        LibrarySortOrder.TITLE_ASC -> LibrarySortOrder.TITLE_DESC
+                                        LibrarySortOrder.TITLE_DESC -> LibrarySortOrder.UPDATED_DESC
+                                    }
+                                    loadedItemLimit = 200
+                                    refresh()
+                                },
+                                label = { Text(sortLabel) },
+                            )
+                        }
+                        if (tagCounts.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                tagCounts.take(15).forEach { (tagName, count) ->
+                                    FilterChip(
+                                        selected = selectedTag.equals(tagName, ignoreCase = true),
+                                        onClick = {
+                                            selectedTag = if (selectedTag.equals(tagName, ignoreCase = true)) null else tagName
+                                            selectedCollection = null
+                                            loadedItemLimit = 200
+                                            refresh()
+                                        },
+                                        label = { MaterialText("#$tagName ($count)") },
+                                    )
+                                }
+                            }
                         }
                         selectedCollection?.let { collection ->
                             FilterChip(
@@ -1952,7 +2053,7 @@ class MainActivity : ComponentActivity() {
                         FilterChip(selected = saveOffline, onClick = { saveOffline = true }, label = { Text("Copia offline") })
                     }
                     Button(
-                        onClick = ::save,
+                        onClick = { save(allowDuplicate = false) },
                         enabled = !isSaving && url.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(if (isSaving) "Guardando…" else "Guardar") }
@@ -1994,6 +2095,40 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        pendingDuplicateItem?.let { existing ->
+            AlertDialog(
+                onDismissRequest = { pendingDuplicateItem = null },
+                title = { Text("Enlace duplicado") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Este enlace ya existe en tu biblioteca:")
+                        MaterialText(existing.title, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingDuplicateItem = null
+                            captureExpanded = false
+                            url = ""
+                            beginEditing(existing)
+                        },
+                    ) { Text("Abrir existente") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                pendingDuplicateItem = null
+                                save(allowDuplicate = true)
+                            },
+                        ) { Text("Guardar copia") }
+                        TextButton(onClick = { pendingDuplicateItem = null }) { Text("Cancelar") }
+                    }
+                },
+            )
+        }
+
         editingItem?.let { item ->
             AlertDialog(
                 onDismissRequest = { editingItem = null },
@@ -2003,7 +2138,12 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(onClick = { openItem(item) }) { Text("Abrir contenido") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { openItem(item) }) { Text("Abrir contenido") }
+                            if (item.originalUrl != null) {
+                                OutlinedButton(onClick = { copyUrlToClipboard(item.originalUrl) }) { Text("Copiar enlace") }
+                            }
+                        }
                         if (item.originalUrl != null && item.assetSha256 == null) {
                             OutlinedButton(onClick = { retryOffline(item) }) {
                                 Text("Guardar copia offline")

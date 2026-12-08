@@ -13,6 +13,13 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 
+enum class LibrarySortOrder {
+    UPDATED_DESC,
+    CREATED_ASC,
+    TITLE_ASC,
+    TITLE_DESC,
+}
+
 data class SavedItem(
     val id: String,
     val kind: Int,
@@ -193,6 +200,8 @@ class LocalLibraryStore(private val context: Context) : SQLiteOpenHelper(context
         offlineOnly: Boolean = false,
         limit: Int = 201,
         offset: Int = 0,
+        tag: String? = null,
+        sortOrder: LibrarySortOrder = LibrarySortOrder.UPDATED_DESC,
     ): List<SavedItem> {
         require(limit > 0) { "El límite de elementos no es válido" }
         require(offset >= 0) { "El desplazamiento no es válido" }
@@ -211,6 +220,13 @@ class LocalLibraryStore(private val context: Context) : SQLiteOpenHelper(context
             """.trimIndent()
             arguments += OrganizationNames.normalize(collection).normalized
         }
+        if (!tag.isNullOrBlank()) {
+            clauses += """
+                EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id=it.tag_id
+                        WHERE it.item_id=i.id AND it.removed_at IS NULL AND t.normalized_name=?)
+            """.trimIndent()
+            arguments += OrganizationNames.normalize(tag).normalized
+        }
         if (query.isNotBlank()) {
             clauses += """
                 (${foldSqlColumn("i.title")} LIKE ? ESCAPE '\\' OR ${foldSqlColumn("i.original_url")} LIKE ? ESCAPE '\\'
@@ -223,6 +239,12 @@ class LocalLibraryStore(private val context: Context) : SQLiteOpenHelper(context
             """.trimIndent()
             repeat(7) { arguments += pattern }
         }
+        val orderBy = when (sortOrder) {
+            LibrarySortOrder.CREATED_ASC -> "i.created_at ASC, i.id"
+            LibrarySortOrder.TITLE_ASC -> "i.title COLLATE NOCASE ASC, i.id"
+            LibrarySortOrder.TITLE_DESC -> "i.title COLLATE NOCASE DESC, i.id"
+            LibrarySortOrder.UPDATED_DESC -> "i.updated_at DESC, i.id"
+        }
         val result = mutableListOf<SavedItem>()
         readableDatabase.rawQuery(
             """
@@ -231,7 +253,7 @@ class LocalLibraryStore(private val context: Context) : SQLiteOpenHelper(context
                    i.source, i.author, i.description, i.favorite, i.deleted_at
             FROM items AS i
             ${if (clauses.isEmpty()) "" else "WHERE ${clauses.joinToString(" AND ")}"}
-            ORDER BY i.updated_at DESC, i.id
+            ORDER BY $orderBy
             LIMIT ? OFFSET ?
             """.trimIndent(),
             (arguments + limit.toString() + offset.toString()).toTypedArray(),
@@ -297,6 +319,71 @@ class LocalLibraryStore(private val context: Context) : SQLiteOpenHelper(context
             while (cursor.moveToNext()) result += cursor.getString(0) to cursor.getInt(1)
         }
         return result
+    }
+
+    fun listTags(): List<Pair<String, Int>> {
+        val result = mutableListOf<Pair<String, Int>>()
+        readableDatabase.rawQuery(
+            """
+            SELECT t.name,COUNT(DISTINCT it.item_id)
+            FROM tags t
+            JOIN item_tags it ON it.tag_id=t.id AND it.removed_at IS NULL
+            JOIN items i ON i.id=it.item_id AND i.deleted_at IS NULL
+            GROUP BY t.id,t.name,t.normalized_name
+            HAVING COUNT(DISTINCT it.item_id)>0
+            ORDER BY COUNT(DISTINCT it.item_id) DESC,t.normalized_name
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) result += cursor.getString(0) to cursor.getInt(1)
+        }
+        return result
+    }
+
+    fun findActiveByUrl(rawUrl: String): SavedItem? {
+        val canonical = try {
+            SharePayload.canonicalize(rawUrl.trim())
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        readableDatabase.rawQuery(
+            """
+            SELECT i.id, i.kind, i.title, i.original_url, i.created_at,
+                   (SELECT a.sha256 FROM assets a WHERE a.item_id=i.id ORDER BY a.id LIMIT 1),
+                   i.source, i.author, i.description, i.favorite, i.deleted_at
+            FROM items AS i
+            WHERE i.deleted_at IS NULL AND i.canonical_url = ?
+            ORDER BY i.updated_at DESC, i.id
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(canonical),
+        ).use { cursor ->
+            if (!cursor.moveToNext()) return null
+            val itemId = cursor.getString(0)
+            val tags = labelsForItems(listOf(itemId), "tags", "item_tags", "tag_id")[itemId].orEmpty()
+            val collections = labelsForItems(listOf(itemId), "collections", "item_collections", "collection_id")[itemId].orEmpty()
+            return SavedItem(
+                itemId, cursor.getInt(1), cursor.getString(2), cursor.getString(3),
+                cursor.getString(4), cursor.getString(5), cursor.getString(6), cursor.getString(7),
+                cursor.getString(8), cursor.getInt(9) == 1,
+                tags = tags, collections = collections, deletedAt = cursor.getString(10),
+            )
+        }
+    }
+
+    fun setFavorite(itemId: String, favorite: Boolean): Boolean {
+        val now = Instant.now().toString()
+        var updated = false
+        val database = writableDatabase
+        database.transaction {
+            val values = ContentValues().apply {
+                put("favorite", if (favorite) 1 else 0)
+                put("updated_at", now)
+            }
+            val count = database.update("items", values, "id = ? AND deleted_at IS NULL", arrayOf(itemId))
+            updated = count > 0
+        }
+        return updated
     }
 
     fun updateItem(

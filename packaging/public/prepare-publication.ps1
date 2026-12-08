@@ -1,6 +1,6 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 param(
-    [string]$Version = "0.6.27"
+    [string]$Version = "0.6.28"
 )
 
 $ErrorActionPreference = 'Stop'

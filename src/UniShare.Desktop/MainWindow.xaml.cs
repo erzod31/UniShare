@@ -422,6 +422,7 @@ public partial class MainWindow : Window, IDisposable
     private async void AllItems_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.CollectionFilter = null;
+        _viewModel.TagFilter = null;
         _viewModel.FavoriteOnly = false;
         _viewModel.OfflineOnly = false;
         _viewModel.IncludeDeleted = false;
@@ -432,6 +433,7 @@ public partial class MainWindow : Window, IDisposable
     private async void FavoritesNav_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.CollectionFilter = null;
+        _viewModel.TagFilter = null;
         _viewModel.FavoriteOnly = true;
         _viewModel.OfflineOnly = false;
         _viewModel.IncludeDeleted = false;
@@ -442,6 +444,7 @@ public partial class MainWindow : Window, IDisposable
     private async void OfflineNav_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.CollectionFilter = null;
+        _viewModel.TagFilter = null;
         _viewModel.FavoriteOnly = false;
         _viewModel.OfflineOnly = true;
         _viewModel.IncludeDeleted = false;
@@ -452,6 +455,7 @@ public partial class MainWindow : Window, IDisposable
     private async void ArchivedNav_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.CollectionFilter = null;
+        _viewModel.TagFilter = null;
         _viewModel.FavoriteOnly = false;
         _viewModel.OfflineOnly = false;
         _viewModel.IncludeDeleted = true;
@@ -466,10 +470,28 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
         _viewModel.CollectionFilter = collection;
+        _viewModel.TagFilter = null;
         _viewModel.FavoriteOnly = false;
         _viewModel.OfflineOnly = false;
         _viewModel.IncludeDeleted = false;
         SetActiveNavigation(null);
+        await RefreshSafelyAsync();
+    }
+
+    private async void TagNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string tag })
+        {
+            return;
+        }
+        _viewModel.CollectionFilter = null;
+        _viewModel.TagFilter = string.Equals(_viewModel.TagFilter, tag, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : tag;
+        _viewModel.FavoriteOnly = false;
+        _viewModel.OfflineOnly = false;
+        _viewModel.IncludeDeleted = false;
+        SetActiveNavigation(_viewModel.TagFilter is null ? LibraryNavButton : null);
         await RefreshSafelyAsync();
     }
 
@@ -576,11 +598,45 @@ public partial class MainWindow : Window, IDisposable
 
         _isCapturing = true;
         QuickSaveButton.IsEnabled = false;
-        QuickSaveButton.Content = "Guardando…";
+        QuickSaveButton.Content = UiLanguage.T("Guardando…");
         try
         {
             await RunSafelyAsync(async () =>
             {
+                var existing = await _library.FindActiveByUrlAsync(uri.AbsoluteUri);
+                if (existing is not null)
+                {
+                    var decision = ShowMessage(
+                        UiLanguage.Choice == UiLanguageChoice.English
+                            ? $"This link is already in your library (\"{existing.Title}\").\n\nChoose Yes to open the existing item, No to save a duplicate copy, or Cancel."
+                            : $"Este enlace ya existe en tu biblioteca («{existing.Title}»).\n\nPulsa Sí para abrir el elemento existente, No para guardar una copia nueva, o Cancelar.",
+                        "Enlace duplicado",
+                        MessageBoxButton.YesNoCancel,
+                        MessageBoxImage.Question);
+                    if (decision == MessageBoxResult.Cancel)
+                    {
+                        _viewModel.StatusMessage = "Guardado cancelado.";
+                        return;
+                    }
+                    if (decision == MessageBoxResult.Yes)
+                    {
+                        QuickUrlBox.Clear();
+                        QuickCapturePanel.Visibility = Visibility.Collapsed;
+                        _viewModel.CollectionFilter = null;
+                        _viewModel.TagFilter = null;
+                        _viewModel.IncludeDeleted = false;
+                        await _viewModel.RefreshAsync();
+                        var match = _viewModel.Items.FirstOrDefault(row => row.Id == existing.Id);
+                        if (match is not null)
+                        {
+                            _viewModel.SelectedItem = match;
+                            LibraryItemsList.ScrollIntoView(match);
+                        }
+                        _viewModel.StatusMessage = "Elemento existente seleccionado.";
+                        return;
+                    }
+                }
+
                 var collections = SplitNames(QuickCollectionBox.Text);
                 _viewModel.StatusMessage = downloadOffline
                     ? "Guardando enlace y preparando la copia offline..."
@@ -972,6 +1028,75 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
         await RefreshSafelyAsync();
+    }
+
+    private async void SortChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+        await RefreshSafelyAsync();
+    }
+
+    private async void ToggleFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedItem is not { } row || row.IsDeleted)
+        {
+            return;
+        }
+
+        await RunSafelyAsync(async () =>
+        {
+            var updated = await _library.SetFavoriteAsync(row.Id, !row.Item.Favorite);
+            await _viewModel.RefreshAsync();
+            _viewModel.SelectedItem = _viewModel.Items.FirstOrDefault(item => item.Id == updated.Id);
+            _viewModel.StatusMessage = updated.Favorite
+                ? "Elemento añadido a favoritos."
+                : "Elemento quitado de favoritos.";
+        });
+    }
+
+    private void CopyUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedItem?.Item.OriginalUrl is not { Length: > 0 } url)
+        {
+            return;
+        }
+
+        System.Windows.Clipboard.SetText(url);
+        _viewModel.StatusMessage = "Enlace copiado al portapapeles.";
+    }
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new SettingsWindow(
+            _profileRoot,
+            onUpdates: () => AppUpdates_Click(sender, e),
+            onDownloads: () => ShowDownloads_Click(sender, e),
+            onDirectSync: () => ConfigureDirectSync_Click(sender, e),
+            onConflicts: () => ShowConflicts_Click(sender, e),
+            onRefreshMetadata: () => RefreshOriginMetadata_Click(sender, e),
+            onExportBackup: () => ExportBackup_Click(sender, e),
+            onRestoreBackup: () => RestoreBackup_Click(sender, e),
+            onExportObsidian: () => ExportObsidian_Click(sender, e),
+            onImportObsidian: () => ImportObsidian_Click(sender, e),
+            onCycleTheme: () => Theme_Click(sender, e),
+            onCycleTextScale: () => TextScale_Click(sender, e),
+            onCycleLanguage: () => Language_Click(sender, e),
+            onToggleTranslation: () =>
+            {
+                TranslationMenuItem.IsChecked = !TranslationMenuItem.IsChecked;
+                Translation_Click(sender, e);
+            },
+            getThemeLabel: () => ThemeMenuItem.Header?.ToString() ?? "Tema: Sistema",
+            getTextScaleLabel: () => TextScaleMenuItem.Header?.ToString() ?? "Tamaño del texto: Normal",
+            getLanguageLabel: () => LanguageMenuItem.Header?.ToString() ?? "Idioma: Español",
+            getTranslationEnabled: () => TranslationMenuItem.IsChecked)
+        {
+            Owner = this,
+        };
+        window.ShowDialog();
     }
 
     private async void Delete_Click(object sender, RoutedEventArgs e)

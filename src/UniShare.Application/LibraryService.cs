@@ -109,6 +109,55 @@ public sealed class LibraryService(IItemRepository repository, IBlobStore blobSt
         CancellationToken cancellationToken = default) =>
         repository.ListCollectionsAsync(cancellationToken);
 
+    public Task<IReadOnlyList<TagSummary>> ListTagsAsync(
+        CancellationToken cancellationToken = default) =>
+        repository.ListTagsAsync(cancellationToken);
+
+    public Task<LibraryItem?> FindActiveByUrlAsync(
+        string url,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return Task.FromResult<LibraryItem?>(null);
+        }
+
+        string canonical;
+        try
+        {
+            canonical = UrlCanonicalizer.Canonicalize(url);
+        }
+        catch (ArgumentException)
+        {
+            return Task.FromResult<LibraryItem?>(null);
+        }
+
+        return repository.FindActiveByCanonicalUrlAsync(canonical, cancellationToken);
+    }
+
+    public async Task<LibraryItem> SetFavoriteAsync(
+        Guid id,
+        bool favorite,
+        CancellationToken cancellationToken = default)
+    {
+        var current = await repository.GetAsync(id, cancellationToken) ??
+            throw new KeyNotFoundException("El elemento ya no existe.");
+        if (current.Favorite == favorite)
+        {
+            return current;
+        }
+
+        var updated = current.UpdateMetadata(
+            current.Title,
+            current.Source,
+            current.Author,
+            current.Description,
+            favorite,
+            timeProvider.GetUtcNow());
+        await repository.UpdateAsync(updated, cancellationToken);
+        return updated;
+    }
+
     public async Task<LibraryItem> UpdateAsync(
         Guid id,
         string title,

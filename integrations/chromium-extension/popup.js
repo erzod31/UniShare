@@ -1,5 +1,9 @@
 const title = document.querySelector('#title');
 const collection = document.querySelector('#collection');
+const collectionList = document.querySelector('#collectionList');
+const tagsInput = document.querySelector('#tags');
+const tagList = document.querySelector('#tagList');
+const duplicateBanner = document.querySelector('#duplicateBanner');
 const saveOffline = document.querySelector('#saveOffline');
 const save = document.querySelector('#save');
 const status = document.querySelector('#status');
@@ -277,6 +281,50 @@ function capturePage(includeRendered) {
   };
 }
 
+async function loadHintsFromLocalNode(tabUrl) {
+  if (!chrome?.storage?.local) return;
+  const { port = 47831, pairingKey = '' } = await chrome.storage.local.get(['port', 'pairingKey']);
+  if (!pairingKey) return;
+  const headers = { 'Authorization': `Bearer ${pairingKey}` };
+  try {
+    const [taxonomyRes, lookupRes] = await Promise.all([
+      fetch(`http://127.0.0.1:${port}/api/v1/taxonomy`, { headers }).catch(() => null),
+      /^https?:\/\//i.test(tabUrl || '')
+        ? fetch(`http://127.0.0.1:${port}/api/v1/lookup?url=${encodeURIComponent(tabUrl)}`, { headers }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    if (taxonomyRes?.ok) {
+      const data = await taxonomyRes.json().catch(() => null);
+      if (Array.isArray(data?.collections) && collectionList) {
+        collectionList.replaceChildren(...data.collections.map(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          return opt;
+        }));
+      }
+      if (Array.isArray(data?.tags) && tagList) {
+        tagList.replaceChildren(...data.tags.map(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          return opt;
+        }));
+      }
+    }
+    if (lookupRes?.ok) {
+      const found = await lookupRes.json().catch(() => null);
+      if (found?.exists && duplicateBanner) {
+        const folderHint = Array.isArray(found.collections) && found.collections.length > 0
+          ? ` (${found.collections.join(', ')})`
+          : '';
+        duplicateBanner.textContent = `${UniShareI18n.t('alreadySaved')}: «${found.title || ''}»${folderHint}`;
+        duplicateBanner.hidden = false;
+      }
+    }
+  } catch {
+    // Local hints are best-effort and never block saving.
+  }
+}
+
 async function initialize() {
   await UniShareI18n.initialize();
   [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -284,7 +332,9 @@ async function initialize() {
   if (!/^https?:\/\//i.test(currentTab?.url || '')) {
     save.disabled = true;
     status.textContent = UniShareI18n.t('invalidTab');
+    return;
   }
+  loadHintsFromLocalNode(currentTab.url).catch(() => {});
 }
 
 form.addEventListener('submit', async event => {
@@ -320,6 +370,10 @@ form.addEventListener('submit', async event => {
       ? enteredTitle
       : originTitle || enteredTitle || new URL(currentTab.url).hostname;
     delete rendered.originTitle;
+    const parsedTags = (tagsInput?.value || '')
+      .split(',')
+      .map(value => value.trim())
+      .filter(Boolean);
     const response = await fetch(`http://127.0.0.1:${port}/api/v1/capture`, {
       method: 'POST',
       headers: {
@@ -330,6 +384,7 @@ form.addEventListener('submit', async event => {
         url: currentTab.url,
         title: finalTitle,
         collection: collection.value.trim() || null,
+        tags: parsedTags,
         saveOffline: saveOffline.checked,
         ...rendered,
       })

@@ -17,11 +17,16 @@
       </div>
     </header>
     <section class="panel-card">
+      <div id="duplicateBanner" class="duplicate-banner" role="status" hidden></div>
       <form id="captureForm">
         <label for="title" data-i18n="title">Título</label>
         <input id="title" maxlength="500" autocomplete="off" required>
         <label for="collection" data-i18n="folderOptional">Carpeta (opcional)</label>
-        <input id="collection" maxlength="200" placeholder="Lecturas" data-i18n-placeholder="readingPlaceholder" autocomplete="off">
+        <input id="collection" list="collectionList" maxlength="200" placeholder="Lecturas" data-i18n-placeholder="readingPlaceholder" autocomplete="off">
+        <datalist id="collectionList"></datalist>
+        <label for="tags" data-i18n="tagsOptional">Etiquetas (opcional)</label>
+        <input id="tags" list="tagList" maxlength="300" placeholder="ia, referencia" data-i18n-placeholder="tagsPlaceholder" autocomplete="off">
+        <datalist id="tagList"></datalist>
         <div class="choice-card">
           <label class="choice" for="saveOffline">
             <input id="saveOffline" type="checkbox" checked aria-describedby="offlineHelp">

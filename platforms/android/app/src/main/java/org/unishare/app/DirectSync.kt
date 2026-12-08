@@ -21,6 +21,9 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import androidx.core.content.edit
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
@@ -29,10 +32,15 @@ import java.net.URI
 import java.net.URL
 import java.net.URLDecoder
 import java.net.UnknownHostException
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -183,10 +191,70 @@ object DirectSyncErrorMessages {
     }
 }
 
+private object DirectSyncKeystore {
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "unishare_direct_sync_key_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_TAG_BITS = 128
+
+    private fun getOrCreateKey(): SecretKey? = try {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey) ?: KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE,
+        ).run {
+            init(
+                KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build(),
+            )
+            generateKey()
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    fun encrypt(plaintext: String): String? {
+        return try {
+            val key = getOrCreateKey() ?: return null
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+            val dataB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+            "v1:$ivB64:$dataB64"
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun decrypt(payload: String): String? {
+        return try {
+            if (!payload.startsWith("v1:")) return null
+            val parts = payload.split(':')
+            if (parts.size != 3) return null
+            val key = getOrCreateKey() ?: return null
+            val iv = Base64.decode(parts[1], Base64.NO_WRAP)
+            val data = Base64.decode(parts[2], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(data), Charsets.UTF_8)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}
+
 object DirectSyncPreferences {
     private const val NAME = "direct_sync"
     private const val ENDPOINT = "endpoint"
     private const val KEY = "pairing_key"
+    private const val KEY_ENC = "pairing_key_enc"
     private const val LAST_RESULT = "last_result"
     private const val LAST_REVISION = "last_server_revision"
     private const val LOCAL_GENERATION = "local_generation"
@@ -199,7 +267,20 @@ object DirectSyncPreferences {
     fun load(context: Context): DirectSyncSettings? {
         val preferences = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
         val endpoint = preferences.getString(ENDPOINT, null)?.trim().orEmpty()
-        val key = preferences.getString(KEY, null)?.trim().orEmpty()
+        val encrypted = preferences.getString(KEY_ENC, null)?.trim().orEmpty()
+        var key = if (encrypted.isNotEmpty()) DirectSyncKeystore.decrypt(encrypted).orEmpty().trim() else ""
+        if (key.isEmpty()) {
+            val legacy = preferences.getString(KEY, null)?.trim().orEmpty()
+            if (legacy.isNotEmpty()) {
+                key = legacy
+                DirectSyncKeystore.encrypt(legacy)?.let { sealed ->
+                    preferences.edit {
+                        putString(KEY_ENC, sealed)
+                        remove(KEY)
+                    }
+                }
+            }
+        }
         return if (endpoint.isEmpty() || key.isEmpty()) null else DirectSyncSettings(endpoint, key)
     }
 
@@ -215,11 +296,18 @@ object DirectSyncPreferences {
         }
         require(key.length >= 32) { "La clave de emparejamiento no es válida" }
         val preferences = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-        val changedPeer = preferences.getString(ENDPOINT, null) != endpoint ||
-            preferences.getString(KEY, null) != key
+        val existing = load(context)
+        val changedPeer = existing?.endpoint != endpoint || existing.pairingKey != key
+        val sealed = DirectSyncKeystore.encrypt(key)
         preferences.edit {
             putString(ENDPOINT, endpoint)
-            putString(KEY, key)
+            if (sealed != null) {
+                putString(KEY_ENC, sealed)
+                remove(KEY)
+            } else {
+                putString(KEY, key)
+                remove(KEY_ENC)
+            }
             if (changedPeer) {
                 remove(SERVER_DEVICE_ID)
                 remove(LOCAL_DEVICE_ID)

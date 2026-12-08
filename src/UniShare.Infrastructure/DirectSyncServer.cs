@@ -141,8 +141,72 @@ public sealed class DirectSyncServer : IAsyncDisposable
         app.MapPost("/api/v1/sync", HandleSyncAsync);
         app.MapPost("/api/v1/blobs/missing", HandleMissingBlobsAsync);
         app.MapPost("/api/v1/capture", HandleCaptureAsync);
+        app.MapGet("/api/v1/taxonomy", HandleTaxonomyAsync);
+        app.MapGet("/api/v1/lookup", HandleLookupAsync);
         await app.StartAsync(cancellationToken);
         _application = app;
+    }
+
+    private async Task HandleTaxonomyAsync(HttpContext context)
+    {
+        if (!Authenticate(context))
+        {
+            return;
+        }
+        if (_library is null)
+        {
+            await WriteProblemAsync(context, StatusCodes.Status404NotFound, "La consulta de taxonomía no está habilitada.");
+            return;
+        }
+
+        var collections = await _library.ListCollectionsAsync(context.RequestAborted);
+        var tags = await _library.ListTagsAsync(context.RequestAborted);
+        context.Response.ContentType = "application/json; charset=utf-8";
+        context.Response.Headers.CacheControl = "no-store";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            collections = collections.Select(c => c.Name).ToArray(),
+            tags = tags.Select(t => t.Name).ToArray(),
+        }, JsonOptions, context.RequestAborted);
+    }
+
+    private async Task HandleLookupAsync(HttpContext context)
+    {
+        if (!Authenticate(context))
+        {
+            return;
+        }
+        if (_library is null)
+        {
+            await WriteProblemAsync(context, StatusCodes.Status404NotFound, "La búsqueda de enlaces no está habilitada.");
+            return;
+        }
+
+        var url = context.Request.Query["url"].ToString();
+        context.Response.ContentType = "application/json; charset=utf-8";
+        context.Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            await context.Response.WriteAsJsonAsync(new { exists = false }, JsonOptions, context.RequestAborted);
+            return;
+        }
+
+        var existing = await _library.FindActiveByUrlAsync(url, context.RequestAborted);
+        if (existing is null)
+        {
+            await context.Response.WriteAsJsonAsync(new { exists = false }, JsonOptions, context.RequestAborted);
+            return;
+        }
+
+        var org = await _library.GetOrganizationAsync(existing.Id, context.RequestAborted);
+        await context.Response.WriteAsJsonAsync(new
+        {
+            exists = true,
+            id = existing.Id,
+            title = existing.Title,
+            collections = org.Collections.ToArray(),
+            tags = org.Tags.ToArray(),
+        }, JsonOptions, context.RequestAborted);
     }
 
     private async Task HandleCaptureAsync(HttpContext context)
@@ -183,6 +247,14 @@ public sealed class DirectSyncServer : IAsyncDisposable
             var collections = string.IsNullOrWhiteSpace(request.Collection)
                 ? Array.Empty<string>()
                 : new[] { request.Collection.Trim() };
+            var tags = request.Tags is null
+                ? Array.Empty<string>()
+                : request.Tags
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Select(t => t.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(20)
+                    .ToArray();
             if (request.SaveOffline)
             {
                 if (string.IsNullOrWhiteSpace(request.RenderedText))
@@ -212,6 +284,7 @@ public sealed class DirectSyncServer : IAsyncDisposable
                     : request.SiteName.Trim(),
                 Author: string.IsNullOrWhiteSpace(request.Author) ? null : request.Author.Trim(),
                 Description: string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+                Tags: tags,
                 Collections: collections), context.RequestAborted);
             context.Response.StatusCode = StatusCodes.Status201Created;
             context.Response.Headers.CacheControl = "no-store";
@@ -769,6 +842,7 @@ internal sealed record BrowserCaptureRequest(
     string? SiteName = null,
     string? Author = null,
     string? Description = null,
-    RenderedPageImage[]? Images = null);
+    RenderedPageImage[]? Images = null,
+    string[]? Tags = null);
 
 internal sealed record BlobInventoryRequest(string[]? Hashes);

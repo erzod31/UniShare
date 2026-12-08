@@ -15,7 +15,9 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
     private bool _offlineOnly;
     private bool _favoriteOnly;
     private int _filterIndex;
+    private int _sortIndex;
     private string? _collectionFilter;
+    private string? _tagFilter;
     private ItemRow? _selectedItem;
     private string _statusMessage = UiLanguage.T("Preparado.");
     private bool _hasMore;
@@ -29,6 +31,7 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
 
     public ObservableCollection<ItemRow> Items { get; } = [];
     public ObservableCollection<CollectionSummary> Collections { get; } = [];
+    public ObservableCollection<TagSummary> Tags { get; } = [];
 
     public string SearchText
     {
@@ -60,6 +63,12 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
         set => SetField(ref _filterIndex, value);
     }
 
+    public int SortIndex
+    {
+        get => _sortIndex;
+        set => SetField(ref _sortIndex, value);
+    }
+
     public string? CollectionFilter
     {
         get => _collectionFilter;
@@ -75,9 +84,28 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
         }
     }
 
-    public string ViewTitle => UiLanguage.T(string.IsNullOrWhiteSpace(CollectionFilter)
-        ? "Todos los elementos"
-        : $"Carpeta: {CollectionFilter}");
+    public string? TagFilter
+    {
+        get => _tagFilter;
+        set
+        {
+            if (string.Equals(_tagFilter, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _tagFilter = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ViewTitle));
+        }
+    }
+
+    public string ViewTitle => UiLanguage.T(!string.IsNullOrWhiteSpace(CollectionFilter)
+        ? $"Carpeta: {CollectionFilter}"
+        : !string.IsNullOrWhiteSpace(TagFilter)
+            ? $"Etiqueta: #{TagFilter}"
+            : "Todos los elementos");
+
+    public Visibility TagsSectionVisibility => Tags.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public ItemRow? SelectedItem
     {
@@ -213,8 +241,9 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
         var selectedId = SelectedItem?.Id;
         var options = CreateSearchOptions(offset: 0);
         var collectionsTask = library.ListCollectionsAsync();
+        var tagsTask = library.ListTagsAsync();
         var itemsTask = library.SearchAdvancedAsync(options);
-        await Task.WhenAll(collectionsTask, itemsTask);
+        await Task.WhenAll(collectionsTask, tagsTask, itemsTask);
 
         if (generation != Volatile.Read(ref _refreshGeneration))
         {
@@ -227,6 +256,14 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
         {
             Collections.Add(collection);
         }
+
+        var tagSummaries = await tagsTask;
+        Tags.Clear();
+        foreach (var tag in tagSummaries)
+        {
+            Tags.Add(tag);
+        }
+        OnPropertyChanged(nameof(TagsSectionVisibility));
 
         var items = await itemsTask;
         Items.Clear();
@@ -285,7 +322,15 @@ public sealed class MainWindowViewModel(LibraryService library) : INotifyPropert
             HasLocalAsset: OfflineOnly ? true : null,
             Collection: CollectionFilter,
             Limit: PageSize + 1,
-            Offset: offset);
+            Offset: offset,
+            Tag: TagFilter,
+            SortOrder: SortIndex switch
+            {
+                1 => ItemSortOrder.CreatedAsc,
+                2 => ItemSortOrder.TitleAsc,
+                3 => ItemSortOrder.TitleDesc,
+                _ => ItemSortOrder.UpdatedDesc,
+            });
 
     private int EffectiveActiveSelectionCount => _selectionCount > 0
         ? _activeSelectionCount
@@ -370,6 +415,16 @@ public sealed class ItemRow(LibraryItem item)
         : Item.Description;
 
     public string FavoriteLabel => UiLanguage.T(Item.Favorite ? "★ Favorito" : "No marcado como favorito");
+
+    public string FavoriteToggleLabel => UiLanguage.T(Item.Favorite ? "★ Quitar de favoritos" : "☆ Añadir a favoritos");
+
+    public Visibility CopyUrlVisibility => !string.IsNullOrWhiteSpace(Item.OriginalUrl)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public string IconButtonToolTip => UiLanguage.T(!string.IsNullOrWhiteSpace(Item.OriginalUrl)
+        ? "Ir al enlace"
+        : "Abrir archivo");
 
     public string AccessibilityLabel =>
         $"{Title}. {KindLabel}. {Status}. {Subtitle}. {DescriptionPreview}. {FavoriteLabel}.";

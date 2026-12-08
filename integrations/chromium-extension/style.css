@@ -227,3 +227,14 @@ button:disabled {
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
 }
+
+.duplicate-banner {
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: rgba(37, 99, 235, 0.12);
+  border: 1px solid rgba(37, 99, 235, 0.32);
+  color: inherit;
+}

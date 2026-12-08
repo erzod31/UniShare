@@ -30,6 +30,15 @@ public interface IItemRepository
     Task<IReadOnlyList<CollectionSummary>> ListCollectionsAsync(
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<TagSummary>> ListTagsAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TagSummary>>([]);
+
+    Task<LibraryItem?> FindActiveByCanonicalUrlAsync(
+        string canonicalUrl,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<LibraryItem?>(null);
+
     Task UpdateAsync(LibraryItem item, CancellationToken cancellationToken = default);
 
     Task SetDeletedAsync(Guid id, bool deleted, DateTimeOffset now, CancellationToken cancellationToken = default);

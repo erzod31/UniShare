@@ -57,10 +57,10 @@
                     </Button>
                 </StackPanel>
 
-                <StackPanel Grid.Row="2" Margin="8,26,8,0">
-                    <TextBlock Text="CARPETAS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
-                    <ScrollViewer Margin="0,7,0,0" MaxHeight="230" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Collections}">
+                <ScrollViewer Grid.Row="2" Margin="8,20,8,0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="CARPETAS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <ItemsControl ItemsSource="{Binding Collections}" Margin="0,7,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Tag="{Binding Name}" Click="CollectionNav_Click"
@@ -76,12 +76,33 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
-                    <TextBlock Text="Crea una carpeta al guardar o editar un elemento."
-                               Margin="0,7,0,0" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
-                    <Button Content="Cambiar biblioteca…" Margin="0,14,0,0" Padding="10,6"
-                            Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Click="SelectLibrary_Click" />
-                </StackPanel>
+                        <TextBlock Text="Crea una carpeta al guardar o editar un elemento."
+                                   Margin="0,7,0,0" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+
+                        <StackPanel Margin="0,18,0,0" Visibility="{Binding TagsSectionVisibility}">
+                            <TextBlock Text="ETIQUETAS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <ItemsControl ItemsSource="{Binding Tags}" Margin="0,7,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Tag="{Binding Name}" Click="TagNav_Click"
+                                                Style="{StaticResource NavigationButton}" HorizontalContentAlignment="Stretch"
+                                                AutomationProperties.Name="{Binding Name}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name, StringFormat=#{0}}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ItemCount}" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <Button Content="Cambiar biblioteca…" Margin="0,14,0,6" Padding="10,6"
+                                Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Click="SelectLibrary_Click" />
+                    </StackPanel>
+                </ScrollViewer>
 
                 <StackPanel Grid.Row="3">
                     <Border Padding="10" CornerRadius="9" Background="{DynamicResource AccentSubtleBrush}">
@@ -103,6 +124,8 @@
                             </ItemsPanelTemplate>
                         </Menu.ItemsPanel>
                         <MenuItem Header="Opciones y herramientas" HorizontalAlignment="Stretch">
+                            <MenuItem Header="Ajustes y almacenamiento…" Icon="⚙" Click="OpenSettings_Click" />
+                            <Separator />
                             <MenuItem Header="Actualizar UniShare…" Icon="↻" Click="AppUpdates_Click" />
                             <MenuItem Header="Ver descargas pendientes" Icon="↓" Click="ShowDownloads_Click" />
                             <MenuItem Header="Actualizar títulos y resúmenes" Icon="✦" Click="RefreshOriginMetadata_Click" />
@@ -220,10 +243,18 @@
                                     <TextBlock Text="  ·  " Foreground="{DynamicResource SecondaryTextBrush}" />
                                     <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource SecondaryTextBrush}" />
                                 </StackPanel>
-                                <ComboBox Grid.Column="1" Width="130" SelectedIndex="{Binding FilterIndex}" SelectionChanged="FilterChanged">
-                                    <ComboBoxItem Content="Todos" /><ComboBoxItem Content="Enlaces" />
-                                    <ComboBoxItem Content="Con archivos" /><ComboBoxItem Content="Híbridos" />
-                                </ComboBox>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <ComboBox Width="130" SelectedIndex="{Binding FilterIndex}" SelectionChanged="FilterChanged"
+                                              AutomationProperties.Name="Filtrar por tipo">
+                                        <ComboBoxItem Content="Todos" /><ComboBoxItem Content="Enlaces" />
+                                        <ComboBoxItem Content="Con archivos" /><ComboBoxItem Content="Híbridos" />
+                                    </ComboBox>
+                                    <ComboBox Width="130" Margin="8,0,0,0" SelectedIndex="{Binding SortIndex}" SelectionChanged="SortChanged"
+                                              AutomationProperties.Name="Ordenar resultados">
+                                        <ComboBoxItem Content="Más recientes" /><ComboBoxItem Content="Más antiguos" />
+                                        <ComboBoxItem Content="Título (A–Z)" /><ComboBoxItem Content="Título (Z–A)" />
+                                    </ComboBox>
+                                </StackPanel>
                                 <Button Grid.Column="2" Content="{Binding DeleteActionLabel}" Margin="8,0,0,0" Padding="10,5"
                                         Style="{StaticResource DangerButton}" Visibility="{Binding DeleteVisibility}"
                                         Click="Delete_Click" />
@@ -250,8 +281,8 @@
                                               AutomationProperties.Name="{Binding AccessibilityLabel}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="48" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <Button Width="42" Height="42" Padding="0" VerticalAlignment="Top"
-                                                    Cursor="Hand" ToolTip="Ir al enlace"
-                                                    AutomationProperties.Name="Ir al enlace"
+                                                    Cursor="Hand" ToolTip="{Binding IconButtonToolTip}"
+                                                    AutomationProperties.Name="{Binding IconButtonToolTip}"
                                                     Click="ItemIconButton_Click"
                                                     Background="Transparent" BorderThickness="0">
                                                 <Border Width="42" Height="42" CornerRadius="11" BorderThickness="1" BorderBrush="#5560A5FA">
@@ -339,6 +370,13 @@
                             <UniformGrid Columns="2" Margin="0,18,0,0">
                                 <Button Content="Abrir" Margin="0,0,5,0" Style="{StaticResource PrimaryButton}" Click="Open_Click" />
                                 <Button Content="Editar" Margin="5,0,0,0" Click="Edit_Click" />
+                            </UniformGrid>
+                            <UniformGrid Columns="2" Margin="0,8,0,0">
+                                <Button Content="{Binding SelectedItem.FavoriteToggleLabel}" Margin="0,0,5,0"
+                                        Style="{StaticResource GhostButton}" Click="ToggleFavorite_Click" />
+                                <Button Content="Copiar enlace" Margin="5,0,0,0"
+                                        Style="{StaticResource GhostButton}" Visibility="{Binding SelectedItem.CopyUrlVisibility}"
+                                        Click="CopyUrl_Click" />
                             </UniformGrid>
                             <Button Content="Guardar copia offline" Margin="0,8,0,0" Click="Download_Click" />
                             <Button Content="{Binding DeleteActionLabel}" Margin="0,8,0,0" Style="{StaticResource DangerButton}"

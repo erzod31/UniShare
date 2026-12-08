@@ -316,7 +316,29 @@ public sealed class SqliteLibraryRepository(string databasePath) : IItemReposito
             command.Parameters.AddWithValue("$collection", normalized.NormalizedName);
         }
 
-        command.CommandText = $"SELECT * FROM items{(clauses.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", clauses))} ORDER BY updated_at DESC, id LIMIT $limit OFFSET $offset;";
+        if (!string.IsNullOrWhiteSpace(options.Tag))
+        {
+            var normalizedTag = LibraryTag.Normalize(options.Tag);
+            clauses.Add("""
+                EXISTS (
+                    SELECT 1 FROM item_tags it
+                    INNER JOIN tags t ON t.id = it.tag_id
+                    WHERE it.item_id = items.id AND it.removed_at IS NULL
+                      AND t.normalized_name = $tag
+                )
+                """);
+            command.Parameters.AddWithValue("$tag", normalizedTag.NormalizedName);
+        }
+
+        var orderBy = options.SortOrder switch
+        {
+            ItemSortOrder.CreatedDesc => "created_at DESC, id",
+            ItemSortOrder.CreatedAsc => "created_at ASC, id",
+            ItemSortOrder.TitleAsc => "title COLLATE NOCASE ASC, id",
+            ItemSortOrder.TitleDesc => "title COLLATE NOCASE DESC, id",
+            _ => "updated_at DESC, id",
+        };
+        command.CommandText = $"SELECT * FROM items{(clauses.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", clauses))} ORDER BY {orderBy} LIMIT $limit OFFSET $offset;";
         command.Parameters.AddWithValue("$limit", options.Limit);
         command.Parameters.AddWithValue("$offset", options.Offset);
         var results = new List<LibraryItem>();
@@ -350,6 +372,47 @@ public sealed class SqliteLibraryRepository(string databasePath) : IItemReposito
             result.Add(new CollectionSummary(reader.GetString(0), reader.GetInt32(1)));
         }
         return result;
+    }
+
+    public async Task<IReadOnlyList<TagSummary>> ListTagsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT t.name, COUNT(DISTINCT it.item_id)
+            FROM tags t
+            INNER JOIN item_tags it ON it.tag_id = t.id AND it.removed_at IS NULL
+            INNER JOIN items i ON i.id = it.item_id AND i.deleted_at IS NULL
+            GROUP BY t.id, t.name, t.normalized_name
+            HAVING COUNT(DISTINCT it.item_id) > 0
+            ORDER BY COUNT(DISTINCT it.item_id) DESC, t.normalized_name;
+            """;
+        var result = new List<TagSummary>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new TagSummary(reader.GetString(0), reader.GetInt32(1)));
+        }
+        return result;
+    }
+
+    public async Task<LibraryItem?> FindActiveByCanonicalUrlAsync(
+        string canonicalUrl,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(canonicalUrl);
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT * FROM items
+            WHERE deleted_at IS NULL AND canonical_url = $canonical_url
+            ORDER BY updated_at DESC, id
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$canonical_url", canonicalUrl);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadItem(reader) : null;
     }
 
     public async Task UpdateAsync(LibraryItem item, CancellationToken cancellationToken = default)
