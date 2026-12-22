@@ -116,6 +116,58 @@ public sealed class LibraryImprovementsTests : IDisposable
         Assert.False(missing.GetProperty("exists").GetBoolean());
     }
 
+    [Fact]
+    public async Task PurgeDeletedPropagatesOnlyToTrashedItemsOnPeer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var rootA = Path.Combine(_root, "peerA");
+        var rootB = Path.Combine(_root, "peerB");
+        Directory.CreateDirectory(rootA);
+        Directory.CreateDirectory(rootB);
+
+        var repoA = new SqliteLibraryRepository(Path.Combine(rootA, "library.db"));
+        var libA = new LibraryService(repoA, new FileBlobStore(rootA), TimeProvider.System);
+        var backupA = new PortableBackupService(rootA);
+        var syncA = new PortableSyncService(rootA, backupA, new FileBlobStore(rootA));
+        await libA.InitializeAsync(ct);
+
+        var repoB = new SqliteLibraryRepository(Path.Combine(rootB, "library.db"));
+        var libB = new LibraryService(repoB, new FileBlobStore(rootB), TimeProvider.System);
+        var backupB = new PortableBackupService(rootB);
+        var syncB = new PortableSyncService(rootB, backupB, new FileBlobStore(rootB));
+        await libB.InitializeAsync(ct);
+
+        var trashedItem = await libA.CreateAsync(new CreateItemRequest(
+            "To purge", "https://example.org/purge-me", null), ct);
+        var restoredItem = await libA.CreateAsync(new CreateItemRequest(
+            "Keep restored", "https://example.org/keep-me", null), ct);
+
+        // Initial sync A -> B
+        var initialPkg = Path.Combine(_root, "initial.zip");
+        await backupA.ExportAsync(initialPkg, ct);
+        await syncB.ImportAsync(initialPkg, ct);
+
+        // Delete both on A and purge both on A
+        var now = DateTimeOffset.UtcNow;
+        await repoA.SetDeletedAsync(trashedItem.Id, true, now, ct);
+        await repoA.SetDeletedAsync(restoredItem.Id, true, now, ct);
+
+        // Trash pkg syncs deletion of trashedItem to B (simulate B also having trashedItem in trash while restoredItem stays active)
+        await repoB.SetDeletedAsync(trashedItem.Id, true, now, ct);
+
+        await repoA.PurgeDeletedAsync([trashedItem.Id, restoredItem.Id], now, ct);
+        var purgePkg = Path.Combine(_root, "purge.zip");
+        await backupA.ExportAsync(purgePkg, ct);
+
+        var summary = await syncB.ImportAsync(purgePkg, ct);
+        Assert.Equal(1, summary.PurgedItems);
+        Assert.Null(await libB.GetAsync(trashedItem.Id, ct));
+        Assert.NotNull(await libB.GetAsync(restoredItem.Id, ct));
+
+        _ = syncA;
+        _ = backupB;
+    }
+
     public void Dispose()
     {
         try

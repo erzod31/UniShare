@@ -112,3 +112,5 @@ internal sealed record AssetRecord(
 internal sealed record LabelRecord(string Id, string Name, string NormalizedName);
 
 internal sealed record MembershipRecord(string MembershipId, string ItemId, string LabelId, string? RemovedAt);
+
+internal sealed record PurgeRecord(string Id, string PurgedAt);

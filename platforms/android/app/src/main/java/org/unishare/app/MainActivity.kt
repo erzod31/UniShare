@@ -220,6 +220,8 @@ class MainActivity : ComponentActivity() {
     private var syncEndpoint by mutableStateOf("")
     private var syncKey by mutableStateOf("")
     private var isSyncing by mutableStateOf(false)
+    private var pendingFollowUpSync = false
+    private var pendingFollowUpShowSuccess = false
     private var isRefreshingOriginMetadata by mutableStateOf(false)
     private var automaticOriginRefreshStarted = false
     private var syncConfigured by mutableStateOf(false)
@@ -909,7 +911,11 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (isSyncing) return
+        if (isSyncing) {
+            pendingFollowUpSync = true
+            pendingFollowUpShowSuccess = pendingFollowUpShowSuccess || showSuccess
+            return
+        }
         isSyncing = true
         activityScope.launch {
             try {
@@ -934,6 +940,12 @@ class MainActivity : ComponentActivity() {
                     (error.message ?: "ordenador no disponible")
             } finally {
                 isSyncing = false
+                if (pendingFollowUpSync) {
+                    val followUpShowSuccess = pendingFollowUpShowSuccess
+                    pendingFollowUpSync = false
+                    pendingFollowUpShowSuccess = false
+                    synchronizeDirect(followUpShowSuccess)
+                }
             }
         }
     }

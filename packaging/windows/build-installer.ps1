@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Version = "0.6.28",
+    [string]$Version = "0.6.29",
     [switch]$SmokeOnly
 )
 

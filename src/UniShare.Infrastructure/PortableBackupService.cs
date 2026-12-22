@@ -185,6 +185,11 @@ public sealed class PortableBackupService : IBackupService, ISelectiveBackupServ
                     archive, "metadata/tag_memberships.ndjson", snapshot.TagMemberships, cancellationToken));
                 checksums.Add("metadata/collection_memberships.ndjson", await WriteNdjsonAsync(
                     archive, "metadata/collection_memberships.ndjson", snapshot.CollectionMemberships, cancellationToken));
+                if (snapshot.Purges.Count > 0)
+                {
+                    checksums.Add("metadata/purges.ndjson", await WriteNdjsonAsync(
+                        archive, "metadata/purges.ndjson", snapshot.Purges, cancellationToken));
+                }
                 if (availableBlobHashes is not null)
                 {
                     checksums.Add("sync/available_blobs.ndjson", await WriteNdjsonAsync(
@@ -274,6 +279,7 @@ public sealed class PortableBackupService : IBackupService, ISelectiveBackupServ
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var collectionIds = collectionMemberships.Select(membership => membership.LabelId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var purges = snapshot.Purges.Where(purge => normalizedIds.Contains(purge.Id)).ToList();
         return new Snapshot(
             items,
             assets,
@@ -281,7 +287,8 @@ public sealed class PortableBackupService : IBackupService, ISelectiveBackupServ
             snapshot.Collections.Where(collection => collectionIds.Contains(collection.Id)).ToList(),
             tagMemberships,
             collectionMemberships,
-            snapshot.DeviceId);
+            snapshot.DeviceId,
+            purges);
     }
 
     public static bool IsEncryptedBackup(string backupPath)
@@ -600,8 +607,17 @@ public sealed class PortableBackupService : IBackupService, ISelectiveBackupServ
         deviceCommand.CommandText = "SELECT value FROM settings WHERE key = 'device_id';";
         var deviceId = Guid.Parse((string)(await deviceCommand.ExecuteScalarAsync(cancellationToken) ??
             throw new InvalidDataException("El perfil no tiene identidad de dispositivo.")));
+        var activeOrTrashedIds = items.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var purges = await ReadRowsAsync(connection, transaction, """
+            SELECT entity_id, MAX(created_at)
+            FROM operations
+            WHERE entity_type = 'item' AND operation_type = 'item.purged'
+            GROUP BY entity_id
+            ORDER BY entity_id;
+            """, reader => new PurgeRecord(Guid.Parse(reader.GetString(0)).ToString("D"), reader.GetString(1)), cancellationToken);
+        purges = purges.Where(purge => !activeOrTrashedIds.Contains(purge.Id)).ToList();
         await transaction.CommitAsync(cancellationToken);
-        return new Snapshot(items, assets, tags, collections, tagMemberships, collectionMemberships, deviceId);
+        return new Snapshot(items, assets, tags, collections, tagMemberships, collectionMemberships, deviceId, purges);
     }
 
     private static async Task ImportSnapshotAsync(
@@ -971,7 +987,8 @@ public sealed class PortableBackupService : IBackupService, ISelectiveBackupServ
         List<LabelRecord> Collections,
         List<MembershipRecord> TagMemberships,
         List<MembershipRecord> CollectionMemberships,
-        Guid DeviceId);
+        Guid DeviceId,
+        List<PurgeRecord> Purges);
 
     private sealed record BlobAvailabilityRecord(string Sha256);
 

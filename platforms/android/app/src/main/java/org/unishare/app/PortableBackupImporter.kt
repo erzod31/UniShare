@@ -59,6 +59,8 @@ class PortableBackupImporter(private val context: Context) {
                 val collections = readNdjson(archive, COLLECTIONS_PATH)
                 val tagMemberships = readNdjson(archive, TAG_MEMBERSHIPS_PATH)
                 val collectionMemberships = readNdjson(archive, COLLECTION_MEMBERSHIPS_PATH)
+                val purges = if (archive.getEntry(PURGES_PATH) != null) readNdjson(archive, PURGES_PATH) else emptyList()
+                val purgedIds = purges.map { UUID.fromString(it.getString("id")).toString() }.toSet()
                 require(items.size == manifest.getInt("item_count")) { "Recuento de elementos incorrecto" }
                 require(assets.size == manifest.getInt("asset_count")) { "Recuento de archivos incorrecto" }
                 require(tags.size == manifest.getInt("tag_count")) { "Recuento de etiquetas incorrecto" }
@@ -77,6 +79,7 @@ class PortableBackupImporter(private val context: Context) {
                     setSyncImporting(database, importing = true)
                     items.forEach { remote ->
                         val itemId = remote.getString("id")
+                        if (itemId in purgedIds) return@forEach
                         val remoteHash = hashJson(remote)
                         val local = readItem(database, itemId)
                         val localHash = local?.let(::hashJson)
@@ -137,6 +140,30 @@ class PortableBackupImporter(private val context: Context) {
                         insertMembershipIfMissing(
                             database, "item_collections", "collection_id", it, collectionIds,
                         )
+                    }
+                    if (purges.isNotEmpty()) {
+                        database.execSQL(
+                            "CREATE TABLE IF NOT EXISTS sync_purges (item_id TEXT PRIMARY KEY NOT NULL, purged_at TEXT NOT NULL)",
+                        )
+                        purges.forEach { purge ->
+                            val itemId = UUID.fromString(purge.getString("id")).toString()
+                            val purgedAt = portableTimestamp(purge.getString("purged_at"))
+                            val deleted = database.delete(
+                                "items", "id=? AND deleted_at IS NOT NULL", arrayOf(itemId),
+                            )
+                            if (deleted > 0) {
+                                database.delete("sync_item_state", "item_id=?", arrayOf(itemId))
+                                database.delete("sync_conflicts", "item_id=?", arrayOf(itemId))
+                                database.delete("sync_operations", "item_id=?", arrayOf(itemId))
+                                val purgeValues = ContentValues().apply {
+                                    put("item_id", itemId)
+                                    put("purged_at", purgedAt)
+                                }
+                                database.insertWithOnConflict(
+                                    "sync_purges", null, purgeValues, SQLiteDatabase.CONFLICT_REPLACE,
+                                )
+                            }
+                        }
                     }
                     if (trackAsLocalChanges) {
                         items.forEach { remote -> recordSyncOperation(database, remote.getString("id"), now) }
@@ -644,6 +671,7 @@ class PortableBackupImporter(private val context: Context) {
         private const val COLLECTIONS_PATH = "metadata/collections.ndjson"
         private const val TAG_MEMBERSHIPS_PATH = "metadata/tag_memberships.ndjson"
         private const val COLLECTION_MEMBERSHIPS_PATH = "metadata/collection_memberships.ndjson"
+        private const val PURGES_PATH = "metadata/purges.ndjson"
         private val HASH_PATTERN = Regex("^[0-9a-f]{64}$")
         private val PORTABLE_TIMESTAMP =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSSxxx").withZone(ZoneOffset.UTC)

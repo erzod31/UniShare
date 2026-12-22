@@ -727,7 +727,7 @@ object DirectSyncScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             PERIODIC_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.KEEP,
             work,
         )
     }
@@ -757,7 +757,8 @@ class DirectSyncWorker(context: Context, parameters: WorkerParameters) : Worker(
             )
             return Result.success()
         }
-        val store = LocalLibraryStore(applicationContext)
+        val sharedStore = (applicationContext as? UniShareApplication)?.store
+        val store = sharedStore ?: LocalLibraryStore(applicationContext)
         return try {
             val force = inputData.getBoolean(FORCE_TRANSFER, false)
             if (!force) {
@@ -779,7 +780,9 @@ class DirectSyncWorker(context: Context, parameters: WorkerParameters) : Worker(
         } catch (_: Exception) {
             Result.retry()
         } finally {
-            store.close()
+            if (sharedStore == null) {
+                store.close()
+            }
         }
     }
 

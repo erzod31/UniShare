@@ -27,7 +27,8 @@ public sealed record SyncImportSummary(
     int UpdatedItems,
     int UnchangedItems,
     int Conflicts,
-    int ImportedAssets);
+    int ImportedAssets,
+    int PurgedItems = 0);
 
 public sealed record SyncConflict(
     Guid Id,

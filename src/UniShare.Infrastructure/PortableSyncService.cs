@@ -52,13 +52,21 @@ public sealed class PortableSyncService : ISyncService
         var updated = 0;
         var unchanged = 0;
         var conflicts = 0;
+        var purged = 0;
         var now = DateTimeOffset.UtcNow;
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         await using var transaction = connection.BeginTransaction();
+        var purgedIdsInPackage = snapshot.Purges
+            .Select(p => Guid.Parse(p.Id).ToString("D"))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var rawRemote in snapshot.Items)
         {
             var remote = NormalizeAndValidate(rawRemote);
+            if (purgedIdsInPackage.Contains(remote.Id))
+            {
+                continue;
+            }
             var remoteHash = HashItem(remote);
             var local = await ReadItemAsync(connection, transaction, remote.Id, cancellationToken);
             if (local is null)
@@ -145,8 +153,17 @@ public sealed class PortableSyncService : ISyncService
                 collectionIds, cancellationToken);
         }
 
+        foreach (var purge in snapshot.Purges)
+        {
+            var purgeId = Guid.Parse(purge.Id).ToString("D");
+            if (await ApplyPurgeIfTrashedAsync(connection, transaction, purgeId, now, cancellationToken))
+            {
+                purged++;
+            }
+        }
+
         await transaction.CommitAsync(cancellationToken);
-        return new SyncImportSummary(sourceDeviceId, imported, updated, unchanged, conflicts, importedAssets);
+        return new SyncImportSummary(sourceDeviceId, imported, updated, unchanged, conflicts, importedAssets, purged);
     }
 
     public async Task<IReadOnlyList<SyncConflict>> ListConflictsAsync(
@@ -241,8 +258,11 @@ public sealed class PortableSyncService : ISyncService
             archive, "metadata/tag_memberships.ndjson", cancellationToken);
         var collectionMemberships = await ReadNdjsonAsync<MembershipRecord>(
             archive, "metadata/collection_memberships.ndjson", cancellationToken);
+        var purges = archive.GetEntry("metadata/purges.ndjson") is { } purgeEntry
+            ? await ReadNdjsonAsync<PurgeRecord>(purgeEntry, cancellationToken)
+            : [];
         return new PackageSnapshot(
-            manifest, items, assets, tags, collections, tagMemberships, collectionMemberships);
+            manifest, items, assets, tags, collections, tagMemberships, collectionMemberships, purges);
     }
 
     private async Task<int> ImportBlobsAsync(
@@ -861,6 +881,83 @@ public sealed class PortableSyncService : ISyncService
 
     private sealed record SyncState(string LocalHash, string RemoteHash);
 
+    private static async Task<bool> ApplyPurgeIfTrashedAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string itemId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var check = connection.CreateCommand();
+        check.Transaction = transaction;
+        check.CommandText = "SELECT deleted_at FROM items WHERE id = $id;";
+        check.Parameters.AddWithValue("$id", itemId);
+        var deletedAt = await check.ExecuteScalarAsync(cancellationToken);
+        if (deletedAt is null || deletedAt is DBNull)
+        {
+            return false;
+        }
+
+        await using (var deleteJobs = connection.CreateCommand())
+        {
+            deleteJobs.Transaction = transaction;
+            deleteJobs.CommandText = "DELETE FROM download_jobs WHERE item_id = $id;";
+            deleteJobs.Parameters.AddWithValue("$id", itemId);
+            await deleteJobs.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var deleteState = connection.CreateCommand())
+        {
+            deleteState.Transaction = transaction;
+            deleteState.CommandText = "DELETE FROM sync_item_state WHERE item_id = $id;";
+            deleteState.Parameters.AddWithValue("$id", itemId);
+            await deleteState.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var deleteConflicts = connection.CreateCommand())
+        {
+            deleteConflicts.Transaction = transaction;
+            deleteConflicts.CommandText = "DELETE FROM conflicts WHERE entity_id = $id;";
+            deleteConflicts.Parameters.AddWithValue("$id", itemId);
+            await deleteConflicts.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        int deleted;
+        await using (var deleteItem = connection.CreateCommand())
+        {
+            deleteItem.Transaction = transaction;
+            deleteItem.CommandText = "DELETE FROM items WHERE id = $id AND deleted_at IS NOT NULL;";
+            deleteItem.Parameters.AddWithValue("$id", itemId);
+            deleted = await deleteItem.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (deleted > 0)
+        {
+            await using var increment = connection.CreateCommand();
+            increment.Transaction = transaction;
+            increment.CommandText = "UPDATE settings SET value=CAST(value AS INTEGER)+1 WHERE key='next_counter';";
+            await increment.ExecuteNonQueryAsync(cancellationToken);
+
+            await using var insertOp = connection.CreateCommand();
+            insertOp.Transaction = transaction;
+            insertOp.CommandText = """
+                INSERT INTO operations(operation_id, origin_device_id, origin_counter, entity_id, entity_type,
+                    operation_type, schema_version, payload, causal_context, created_at)
+                SELECT $operation_id, d.value, CAST(c.value AS INTEGER), $entity_id, 'item',
+                    'item.purged', 1, $payload, '{}', $created_at
+                FROM settings d, settings c WHERE d.key='device_id' AND c.key='next_counter';
+                """;
+            insertOp.Parameters.AddWithValue("$operation_id", Guid.NewGuid().ToString("D"));
+            insertOp.Parameters.AddWithValue("$entity_id", itemId);
+            insertOp.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(new { Id = itemId, PurgedAt = now }));
+            insertOp.Parameters.AddWithValue("$created_at", now.ToString("O", CultureInfo.InvariantCulture));
+            await insertOp.ExecuteNonQueryAsync(cancellationToken);
+            return true;
+        }
+
+        return false;
+    }
+
     private sealed record PackageSnapshot(
         BackupManifest Manifest,
         List<ItemRecord> Items,
@@ -868,5 +965,6 @@ public sealed class PortableSyncService : ISyncService
         List<LabelRecord> Tags,
         List<LabelRecord> Collections,
         List<MembershipRecord> TagMemberships,
-        List<MembershipRecord> CollectionMemberships);
+        List<MembershipRecord> CollectionMemberships,
+        List<PurgeRecord> Purges);
 }

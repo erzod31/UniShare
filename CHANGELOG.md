@@ -3,6 +3,17 @@
 Los cambios relevantes de UniShare se documentan aquí. El proyecto sigue versionado semántico mientras
 permanece en la serie `0.x`.
 
+## 0.6.29 — 2026-12-22
+
+- Propagación bidireccional del purgado definitivo de papelera (`metadata/purges.ndjson`, compatible
+  con formato portátil v1): vaciar la papelera en Windows o Android elimina también los elementos que
+  sigan en la papelera del otro dispositivo (`deleted_at IS NOT NULL`) y protege los restaurados.
+- Corrección en Android (`DirectSyncWorker`): reutiliza el singleton `UniShareApplication.store` para
+  evitar bloqueos `SQLiteDatabaseLockedException` entre `WorkManager` y la UI.
+- Sincronización inmediata para cambios consecutivos rápidos en Android (`pendingFollowUpSync`) y
+  `ExistingPeriodicWorkPolicy.KEEP` en `DirectSyncScheduler` para no reiniciar el temporizador de 15 min.
+- Alineación de `AssemblyVersion` y `FileVersion` en `UniShare.Desktop.csproj` con la versión del producto.
+
 ## 0.6.28 — 2026-12-08
 
 - Detección de enlaces duplicados al guardar en Windows, Android y extensión Chromium (avisa si la URL

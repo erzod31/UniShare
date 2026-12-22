@@ -460,11 +460,25 @@ class LocalLibraryStore(private val context: Context) : SQLiteOpenHelper(context
                     }
                 }
             }
+            val now = Instant.now().toString()
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS sync_purges (item_id TEXT PRIMARY KEY NOT NULL, purged_at TEXT NOT NULL)",
+            )
             idsToPurge.forEach { id ->
                 deletedCount += database.delete("items", "id=? AND deleted_at IS NOT NULL", arrayOf(id))
                 database.delete("sync_item_state", "item_id=?", arrayOf(id))
                 database.delete("sync_conflicts", "item_id=?", arrayOf(id))
                 database.delete("sync_operations", "item_id=?", arrayOf(id))
+                val purgeValues = ContentValues().apply {
+                    put("item_id", id)
+                    put("purged_at", now)
+                }
+                database.insertWithOnConflict("sync_purges", null, purgeValues, SQLiteDatabase.CONFLICT_REPLACE)
+                val opValues = ContentValues().apply {
+                    put("item_id", id)
+                    put("created_at", now)
+                }
+                database.insert("sync_operations", null, opValues)
             }
         }
         return deletedCount

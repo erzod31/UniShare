@@ -110,6 +110,17 @@ class PortableBackupExporter(private val context: Context) {
                 writeMemberships(database, "item_collections", "collection_id", entry, includedItemIds)
             }
             checksums[collectionMemberships.path] = collectionMemberships.sha256
+            val purges = readPurges(database, includedItemIds)
+            if (purges.isNotEmpty()) {
+                val purgeEntry = writeEntry(archive, "metadata/purges.ndjson") { entry ->
+                    purges.forEach { (id, purgedAt) ->
+                        entry.writeUtf8(
+                            JSONObject().put("id", id).put("purged_at", portableTimestamp(purgedAt)).toString() + "\n",
+                        )
+                    }
+                }
+                checksums[purgeEntry.path] = purgeEntry.sha256
+            }
             if (availableBlobHashes != null) {
                 val inventory = writeEntry(archive, "sync/available_blobs.ndjson") { entry ->
                     availableBlobHashes.sorted().forEach { hash ->
@@ -201,6 +212,31 @@ class PortableBackupExporter(private val context: Context) {
             }
         }
         return count
+    }
+
+    private fun readPurges(
+        database: SQLiteDatabase,
+        includedItemIds: Set<String>?,
+    ): List<Pair<String, String>> {
+        val hasTable = database.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_purges'", null,
+        ).use { it.moveToFirst() }
+        if (!hasTable) return emptyList()
+        val result = mutableListOf<Pair<String, String>>()
+        database.rawQuery(
+            """
+            SELECT p.item_id, p.purged_at FROM sync_purges p
+            WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = p.item_id)
+            ORDER BY p.item_id
+            """.trimIndent(), null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                if (includedItemIds != null && id !in includedItemIds) continue
+                result += id to cursor.getString(1)
+            }
+        }
+        return result
     }
 
     private fun writeAssets(

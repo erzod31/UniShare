@@ -398,7 +398,7 @@ public sealed class DirectSyncServer : IAsyncDisposable
                     clientThrough.Value.ToString(CultureInfo.InvariantCulture);
             }
             await context.Response.SendFileAsync(outgoing, context.RequestAborted);
-            if (imported.ImportedItems > 0 || imported.UpdatedItems > 0 || imported.Conflicts > 0)
+            if (imported.ImportedItems > 0 || imported.UpdatedItems > 0 || imported.Conflicts > 0 || imported.PurgedItems > 0)
             {
                 LibraryChanged?.Invoke();
             }
